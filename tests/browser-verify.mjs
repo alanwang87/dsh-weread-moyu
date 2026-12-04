@@ -467,13 +467,13 @@ try {
     `paras ${wheelProbe.value?.before} -> ${wheelAfter.value?.after}, label: ${wheelAfter.value?.label}`,
   )
 
-  const resized = await evaluate(`(() => {
+  const resizeCorner = await evaluate(`(() => {
     const panel = document.getElementById('weread-moyu-peek-panel')
-    const grip = panel ? panel.querySelector('.wm-peek-resize') : null
-    if (!panel || !grip) return { error: 'no resize grip' }
+    const grip = panel ? panel.querySelector('.wm-peek-rz-sw') : null
+    if (!panel || !grip) return { error: 'no sw resize grip' }
     const rect = panel.getBoundingClientRect()
-    const gx = rect.left + 8
-    const gy = rect.bottom - 8
+    const gx = rect.left + 6
+    const gy = rect.bottom - 6
     const before = rect.width
     grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 7, clientX: gx, clientY: gy, button: 0 }))
     for (let step = 1; step <= 10; step += 1) {
@@ -481,16 +481,77 @@ try {
     }
     document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 7 }))
     const after = panel.getBoundingClientRect().width
-    let cfg = {}
-    try { cfg = JSON.parse(localStorage.getItem('weread-moyu:config') || '{}') } catch {}
-    return { before, after, peekWidth: cfg.peekWidth }
+    return { before, after }
   })()`)
   check(
-    'resize grip enlarges the peek window',
-    Number(resized.value?.after) > Number(resized.value?.before) + 40,
-    JSON.stringify(resized.value),
+    'corner grip enlarges the peek window',
+    Number(resizeCorner.value?.after) > Number(resizeCorner.value?.before) + 40,
+    JSON.stringify(resizeCorner.value),
   )
-  check('resized width persists to config', Number(resized.value?.peekWidth) >= 300, JSON.stringify(resized.value))
+  await sleep(500) // saveConfig 防抖落盘
+  const cfgAfterResize = await evaluate(`(() => {
+    let cfg = {}
+    try { cfg = JSON.parse(localStorage.getItem('weread-moyu:config') || '{}') } catch {}
+    return cfg
+  })()`)
+  check(
+    'resized size and position persist to config',
+    Number(cfgAfterResize.value?.peekWidth) >= 300 &&
+      Number(cfgAfterResize.value?.peekHeight) > 0 &&
+      cfgAfterResize.value?.peekX != null &&
+      cfgAfterResize.value?.peekY != null,
+    JSON.stringify(cfgAfterResize.value),
+  )
+
+  // 西边框拖拽：宽度变化且右缘不动
+  const resizeWest = await evaluate(`(() => {
+    const panel = document.getElementById('weread-moyu-peek-panel')
+    const grip = panel ? panel.querySelector('.wm-peek-rz-w') : null
+    if (!panel || !grip) return { error: 'no west resize grip' }
+    const rect = panel.getBoundingClientRect()
+    const gx = rect.left + 4
+    const gy = rect.top + rect.height / 2
+    const before = rect.width
+    const rightBefore = rect.right
+    grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 8, clientX: gx, clientY: gy, button: 0 }))
+    for (let step = 1; step <= 5; step += 1) {
+      document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 8, clientX: gx - step * 12, clientY: gy }))
+    }
+    document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 8 }))
+    const after = panel.getBoundingClientRect()
+    return { before, afterWidth: after.width, rightBefore, rightAfter: after.right }
+  })()`)
+  check(
+    'west border drag resizes and keeps the right edge put',
+    Number(resizeWest.value?.afterWidth) > Number(resizeWest.value?.before) + 40 &&
+      Math.abs(Number(resizeWest.value?.rightAfter) - Number(resizeWest.value?.rightBefore)) < 2,
+    JSON.stringify(resizeWest.value),
+  )
+
+  // 北边框拖拽：高度变化且下缘不动
+  const resizeNorth = await evaluate(`(() => {
+    const panel = document.getElementById('weread-moyu-peek-panel')
+    const grip = panel ? panel.querySelector('.wm-peek-rz-n') : null
+    if (!panel || !grip) return { error: 'no north resize grip' }
+    const rect = panel.getBoundingClientRect()
+    const gx = rect.left + rect.width / 2
+    const gy = rect.top + 4
+    const before = rect.height
+    const bottomBefore = rect.bottom
+    grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 10, clientX: gx, clientY: gy, button: 0 }))
+    for (let step = 1; step <= 5; step += 1) {
+      document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 10, clientX: gx, clientY: gy - step * 16 }))
+    }
+    document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 10 }))
+    const after = panel.getBoundingClientRect()
+    return { before, afterHeight: after.height, bottomBefore, bottomAfter: after.bottom }
+  })()`)
+  check(
+    'north border drag resizes and keeps the bottom edge put',
+    Number(resizeNorth.value?.afterHeight) > Number(resizeNorth.value?.before) + 40 &&
+      Math.abs(Number(resizeNorth.value?.bottomAfter) - Number(resizeNorth.value?.bottomBefore)) < 2,
+    JSON.stringify(resizeNorth.value),
+  )
 
   // 上一章 / 下一章 buttons
   const chapBtnBefore = await evaluate(`(() => {

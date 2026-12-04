@@ -117,7 +117,9 @@
         chapterUid: null,
         pos: 0,
         peekWidth: 560, // peek 浮层宽度（可拖拽缩放，持久化）
-        peekHeight: 0 // peek 浮层高度；0 = 默认 64vh
+        peekHeight: 0, // peek 浮层高度；0 = 默认 64vh
+        peekX: null, // peek 浮层左上角 x；null = 默认停靠右下角
+        peekY: null // peek 浮层左上角 y；null = 默认停靠右下角
       };
 
       var LIMIT = {
@@ -327,13 +329,26 @@
         "#" + PEEK_PANEL_ID + " .wm-peek-btn:disabled{opacity:0.4;cursor:default;}",
         "#" + PEEK_PANEL_ID + " .wm-peek-hint{flex:1 1 auto;text-align:center;font-size:10.5px;color:#8b929d;" +
           "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
-        // 左下角缩放手柄：低对比斜纹，hover 才明显
-        "#" + PEEK_PANEL_ID + " .wm-peek-resize{position:absolute;left:0;bottom:0;width:16px;height:16px;" +
-          "cursor:nwse-resize;border-bottom-left-radius:12px;opacity:0.22;transition:opacity .15s;" +
+        // 八向缩放手柄：四边 + 四角，平时隐形 hover 高亮；底部两角带斜纹握把
+        "#" + PEEK_PANEL_ID + " .wm-peek-rz{position:absolute;z-index:3;touch-action:none;" +
+          "-webkit-app-region:no-drag;border-radius:4px;}",
+        "#" + PEEK_PANEL_ID + " .wm-peek-rz:hover{background-color:rgba(126,156,255,0.22);}",
+        "#" + PEEK_PANEL_ID + " .wm-peek-rz-n{top:0;left:14px;right:14px;height:8px;cursor:ns-resize;}",
+        "#" + PEEK_PANEL_ID + " .wm-peek-rz-s{bottom:0;left:14px;right:14px;height:8px;cursor:ns-resize;}",
+        "#" + PEEK_PANEL_ID + " .wm-peek-rz-w{left:0;top:14px;bottom:14px;width:8px;cursor:ew-resize;}",
+        "#" + PEEK_PANEL_ID + " .wm-peek-rz-e{right:0;top:14px;bottom:14px;width:8px;cursor:ew-resize;}",
+        "#" + PEEK_PANEL_ID + " .wm-peek-rz-nw{top:0;left:0;width:16px;height:16px;cursor:nwse-resize;}",
+        "#" + PEEK_PANEL_ID + " .wm-peek-rz-ne{top:0;right:0;width:16px;height:16px;cursor:nesw-resize;}",
+        "#" + PEEK_PANEL_ID + " .wm-peek-rz-sw{bottom:0;left:0;width:18px;height:18px;cursor:nesw-resize;" +
+          "border-bottom-left-radius:12px;opacity:0.30;transition:opacity .15s;" +
           "background:repeating-linear-gradient(135deg,rgba(255,255,255,0.45) 0 1px,transparent 1px 3px);" +
-          "background-size:11px 11px;background-position:left bottom;background-repeat:no-repeat;" +
-          "touch-action:none;-webkit-app-region:no-drag;}",
-        "#" + PEEK_PANEL_ID + " .wm-peek-resize:hover{opacity:0.75;}",
+          "background-size:11px 11px;background-position:left bottom;background-repeat:no-repeat;}",
+        "#" + PEEK_PANEL_ID + " .wm-peek-rz-se{bottom:0;right:0;width:18px;height:18px;cursor:nwse-resize;" +
+          "border-bottom-right-radius:12px;opacity:0.30;transition:opacity .15s;" +
+          "background:repeating-linear-gradient(45deg,rgba(255,255,255,0.45) 0 1px,transparent 1px 3px);" +
+          "background-size:11px 11px;background-position:right bottom;background-repeat:no-repeat;}",
+        "#" + PEEK_PANEL_ID + " .wm-peek-rz-sw:hover,#" + PEEK_PANEL_ID + " .wm-peek-rz-se:hover{" +
+          "opacity:0.85;background-color:rgba(126,156,255,0.22);}",
 
         /* ---------------- 控制面板 ---------------- */
         "#" + PANEL_ID + "{" +
@@ -596,6 +611,8 @@
           out.pos = Math.max(0, num(out.pos, 0));
           out.peekWidth = Math.round(clamp(num(out.peekWidth, 560), 300, 920));
           out.peekHeight = Math.round(clamp(num(out.peekHeight, 0), 0, 2000));
+          out.peekX = (out.peekX == null || !isFinite(Number(out.peekX))) ? null : Math.round(Number(out.peekX));
+          out.peekY = (out.peekY == null || !isFinite(Number(out.peekY))) ? null : Math.round(Number(out.peekY));
           if (typeof out.bookId !== "string") out.bookId = null;
           if (typeof out.chapterUid !== "string" && typeof out.chapterUid !== "number") out.chapterUid = null;
           return out;
@@ -1298,7 +1315,7 @@
           }
           if (dom.dot) dom.dot.setAttribute("data-on", cfg.enabled ? "1" : "0");
           applyPeekFont();
-          applyPeekSize();
+          applyPeekLayout();
           if (document.documentElement) {
             if (cfg.enabled) document.documentElement.classList.remove(OFF_CLASS);
             else document.documentElement.classList.add(OFF_CLASS);
@@ -1692,15 +1709,21 @@
           dom.peekPrevCh = el("button", { class: "wm-peek-btn wm-peek-prev-ch", type: "button", text: "上一章" });
           dom.peekNextCh = el("button", { class: "wm-peek-btn wm-peek-next-ch", type: "button", text: "下一章" });
           dom.peekFoot = el("div", { class: "wm-peek-foot" }, [dom.peekPrevCh, dom.peekHint, dom.peekNextCh]);
-          dom.peekResize = el("div", {
-            class: "wm-peek-resize",
-            title: "拖动调整大小（双击恢复默认）",
-            "aria-hidden": "true"
-          });
           dom.peekPanel.appendChild(dom.peekHead);
           dom.peekPanel.appendChild(dom.peekBody);
           dom.peekPanel.appendChild(dom.peekFoot);
-          dom.peekPanel.appendChild(dom.peekResize);
+          var RZ_DIRS = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
+          dom.peekResizeEls = [];
+          for (var ri = 0; ri < RZ_DIRS.length; ri++) {
+            var rz = el("div", {
+              class: "wm-peek-rz wm-peek-rz-" + RZ_DIRS[ri],
+              "data-dir": RZ_DIRS[ri],
+              title: "拖动边缘或角落调整大小（双击恢复默认）",
+              "aria-hidden": "true"
+            });
+            dom.peekResizeEls.push(rz);
+            dom.peekPanel.appendChild(rz);
+          }
           document.body.appendChild(dom.peekPanel);
 
           dom.peekClose.addEventListener("click", closePeek);
@@ -1719,8 +1742,13 @@
           dom.peekFontPlus.addEventListener("click", function () {
             peekAdjustFont(1);
           });
-          dom.peekResize.addEventListener("pointerdown", onPeekResizeStart);
-          dom.peekResize.addEventListener("dblclick", resetPeekSize);
+          dom.peekPanel.addEventListener("pointerdown", function (ev) {
+            var dir = peekResizeDirFromEvent(ev);
+            if (dir) onPeekResizeStart(dir, ev);
+          });
+          dom.peekPanel.addEventListener("dblclick", function (ev) {
+            if (peekResizeDirFromEvent(ev)) resetPeekSize();
+          });
         }
 
         /** 按当前 cfg.fontSize 设置 peek 正文字号；A-/A+ 与设置面板滑块共用同一配置 */
@@ -1735,13 +1763,13 @@
           applyConfig({ fontSize: next });
         }
 
-        /** 应用 peek 尺寸（cfg.peekWidth / cfg.peekHeight；高度 0 = 默认 64vh） */
-        function applyPeekSize() {
+        /** 应用 peek 位置与尺寸（peekX/peekY = 左上角，null = 停靠右下；peekHeight 0 = 64vh 自适应） */
+        function applyPeekLayout() {
           if (!dom.peekPanel) return;
           var maxW = Math.min(920, Math.round(window.innerWidth * 0.94));
           var maxH = Math.round(window.innerHeight * 0.92);
           var width = Math.round(clamp(num(cfg.peekWidth, 560), 300, maxW));
-          var height = Math.round(clamp(num(cfg.peekHeight, 0), 320, maxH));
+          var height = Math.round(clamp(num(cfg.peekHeight, 0), 0, maxH));
           dom.peekPanel.style.width = width + "px";
           if (height > 0) {
             dom.peekPanel.style.height = height + "px";
@@ -1750,30 +1778,76 @@
             dom.peekPanel.style.height = "";
             dom.peekPanel.style.maxHeight = "64vh";
           }
+          if (cfg.peekX != null && cfg.peekY != null &&
+              isFinite(Number(cfg.peekX)) && isFinite(Number(cfg.peekY))) {
+            var left = Math.round(clamp(num(cfg.peekX, 0), 8, Math.max(8, window.innerWidth - 8 - width)));
+            var top = Math.round(clamp(num(cfg.peekY, 0), 8, Math.max(8, window.innerHeight - 8 - height)));
+            dom.peekPanel.style.left = left + "px";
+            dom.peekPanel.style.top = top + "px";
+            dom.peekPanel.style.right = "auto";
+            dom.peekPanel.style.bottom = "auto";
+          } else {
+            dom.peekPanel.style.left = "auto";
+            dom.peekPanel.style.top = "auto";
+            dom.peekPanel.style.right = "";
+            dom.peekPanel.style.bottom = "";
+          }
         }
 
-        function onPeekResizeStart(ev) {
-          if (!dom.peekPanel || !dom.peekResize) return;
+        /** pointerdown 命中检测：事件目标是否在某个缩放手柄内，返回方向或 null */
+        function peekResizeDirFromEvent(ev) {
+          var node = ev.target;
+          while (node && node !== dom.peekPanel) {
+            if (node.classList && node.classList.contains("wm-peek-rz")) {
+              return node.getAttribute("data-dir");
+            }
+            node = node.parentNode;
+          }
+          return null;
+        }
+
+        /** 八向缩放：dir ∈ {n,s,e,w,ne,nw,se,sw}；对向边保持不动 */
+        function onPeekResizeStart(dir, ev) {
+          if (!dom.peekPanel) return;
+          if (state.peekResizing) return; // 已在进行中的缩放，忽略第二指
           if (ev.button !== undefined && ev.button !== 0) return;
           ev.preventDefault();
           ev.stopPropagation();
           var rect = dom.peekPanel.getBoundingClientRect();
           var startX = ev.clientX;
           var startY = ev.clientY;
+          var startL = rect.left;
+          var startT = rect.top;
           var startW = rect.width;
           var startH = rect.height;
           state.peekResizing = true;
           try {
-            dom.peekResize.setPointerCapture(ev.pointerId);
+            dom.peekPanel.setPointerCapture(ev.pointerId);
           } catch (e) {}
           function onMove(moveEv) {
             var maxW = Math.min(920, Math.round(window.innerWidth * 0.94));
             var maxH = Math.round(window.innerHeight * 0.92);
-            var nextW = Math.round(clamp(startW + (startX - moveEv.clientX), 300, maxW));
-            var nextH = Math.round(clamp(startH + (startY - moveEv.clientY), 320, maxH));
-            cfg.peekWidth = nextW;
-            cfg.peekHeight = nextH;
-            applyPeekSize();
+            var dx = moveEv.clientX - startX;
+            var dy = moveEv.clientY - startY;
+            var left = startL;
+            var top = startT;
+            var width = startW;
+            var height = startH;
+            if (dir.indexOf("e") >= 0) width = startW + dx;
+            if (dir.indexOf("s") >= 0) height = startH + dy;
+            if (dir.indexOf("w") >= 0) width = startW - dx;
+            if (dir.indexOf("n") >= 0) height = startH - dy;
+            width = Math.round(clamp(width, 300, maxW));
+            height = Math.round(clamp(height, 320, maxH));
+            if (dir.indexOf("w") >= 0) left = startL + startW - width; // 右缘不动
+            if (dir.indexOf("n") >= 0) top = startT + startH - height; // 下缘不动
+            left = Math.round(clamp(left, 8, Math.max(8, window.innerWidth - 8 - width)));
+            top = Math.round(clamp(top, 8, Math.max(8, window.innerHeight - 8 - height)));
+            cfg.peekWidth = width;
+            cfg.peekHeight = height;
+            cfg.peekX = left;
+            cfg.peekY = top;
+            applyPeekLayout();
           }
           function onUp() {
             document.removeEventListener("pointermove", onMove, true);
@@ -1792,7 +1866,9 @@
         function resetPeekSize() {
           cfg.peekWidth = 560;
           cfg.peekHeight = 0;
-          applyPeekSize();
+          cfg.peekX = null;
+          cfg.peekY = null;
+          applyPeekLayout();
           saveConfigNow();
         }
 
@@ -2003,7 +2079,7 @@
           if (!dom.peekPanel || state.peekOpen) return;
           state.peekOpen = true;
           applyPeekFont();
-          applyPeekSize();
+          applyPeekLayout();
           dom.peekPanel.hidden = false;
           setPeekHint("滚动阅读 · 到底自动加载 · Esc 关闭");
           renderPeekPage();
@@ -2932,6 +3008,7 @@
 
         function onResize() {
           measure();
+          applyPeekLayout(); // 窗口变化时重新夹紧 peek 位置/尺寸
           if (state.contentHeight > 0) {
             var maxOffset = Math.max(0, state.contentHeight - state.viewportHeight + 120);
             if (state.offset > maxOffset) {
