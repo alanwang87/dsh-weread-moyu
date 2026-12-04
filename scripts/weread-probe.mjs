@@ -26,7 +26,7 @@ import { inflateSync } from 'node:zlib';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
-const MODULE_URL = pathToFileURL(join(ROOT, 'plugin', 'lib', 'weread.js')).href;
+const MODULE_URL = pathToFileURL(join(ROOT, 'lib', 'weread.js')).href;
 const DEFAULT_SESSION = join(homedir(), '.dsh', 'weread-moyu', 'session.json');
 
 // ---------------------------------------------------------------------------

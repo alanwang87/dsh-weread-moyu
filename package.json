@@ -1,6 +1,6 @@
 {
   "name": "dsh-weread-moyu",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "微信读书当背景 — DeepSeek Harness 摸鱼插件：扫码登录微信读书，把书页正文以低对比度文字层垫在 Web GUI 背后。",
   "type": "module",
   "main": "lib/index.js",

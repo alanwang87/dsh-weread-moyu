@@ -218,6 +218,8 @@
           "font-family:var(--wm-font);font-size:12px;letter-spacing:0.28em;opacity:0.8;}",
         "#" + LAYER_ID + " .wm-divider:before,#" + LAYER_ID + " .wm-divider:after{content:\"\";height:1px;flex:1;" +
           "background:currentColor;opacity:0.35;}",
+        "#" + LAYER_ID + " .wm-preview-note{margin:6px 0 22px;padding:8px 12px;border-left:2px solid var(--wm-divider);" +
+          "color:var(--wm-meta);font-family:var(--wm-font);font-size:12px;line-height:1.6;opacity:0.75;}",
         "#" + LAYER_ID + " .wm-status{position:absolute;left:18px;bottom:12px;" +
           "font-size:10px;letter-spacing:0.12em;color:var(--wm-meta);opacity:0.42;font-family:\"PingFang SC\",\"Microsoft YaHei\",system-ui,sans-serif;}",
         "#" + LAYER_ID + " .wm-end{height:34vh;}",
@@ -530,6 +532,7 @@
           loadedOnce: false,
           atEnd: false,
           loading: false,
+          previewNoticeUid: null, // 当前章是否已挂过试读提示
           offset: 0,
           contentHeight: 0,
           viewportHeight: 0,
@@ -948,6 +951,21 @@
           scheduleFill();
         }
 
+        // 试读片段提示：本章只拿到上游的试读内容（未登录/未购买/缓存了旧试读）
+        function addPreviewNote(chapterUid) {
+          if (chapterUid === null || chapterUid === undefined) return;
+          var key = String(chapterUid);
+          if (state.previewNoticeUid === key) return; // 同章只提示一次
+          state.previewNoticeUid = key;
+          dom.body.appendChild(
+            el("p", {
+              class: "wm-preview-note",
+              text: "〔本章只读到试读片段，内容不全 — 已登录可点“重新缓存本书”，未解锁章节需在微信读书内购买〕",
+            })
+          );
+          measure();
+        }
+
         function clearContent() {
           if (dom.body) dom.body.textContent = "";
           if (dom.scroll) dom.scroll.style.transform = "translate3d(0,0,0)";
@@ -961,6 +979,7 @@
           state.currentSectionIndex = -1;
           state.junkSkipCount = 0;
           state.pendingChapterStart = false;
+          state.previewNoticeUid = null;
           state.chapterTitle = "";
           state.title = "";
           state.chapterIndex = null;
@@ -1119,6 +1138,8 @@
               state.title = res.title || state.title || "";
               if (startedNewChapter && res.chapterTitle) addDivider(res.chapterTitle, state.chapterUid, contentNo);
               appendLines(lines);
+              // 试读片段：章节顶部挂一条说明，避免“内容不全”被当成 bug 静默吞掉
+              if (res.preview) addPreviewNote(state.chapterUid);
               if (startedNewChapter || !state.sections.length) {
                 beginSection(res.chapterTitle || "正文", startOffset, state.chapterUid, contentNo);
               }
